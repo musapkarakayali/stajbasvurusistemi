@@ -1,0 +1,20 @@
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+.env
+.env.local
+prisma/*.db
+prisma/*.db-journal
+storage/
+.DS_Store
+
+# Üretilen demo dosyaları ve özel kurum belgeleri
+/fixtures/
+/docs/referans/*
+!/docs/referans/sigorta-excel-sablonu.xlsx
+.env.*
+!.env.example
+*.db-wal
+*.db-shm

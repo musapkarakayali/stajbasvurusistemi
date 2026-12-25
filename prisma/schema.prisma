@@ -1,0 +1,722 @@
+// Akıllı Staj Yönetim Sistemi – ilişkisel veri modeli
+// Geliştirme: SQLite. Üretim: provider = "postgresql" yapılarak aynı şema kullanılabilir.
+// Enum benzeri alanlar String olarak tutulur; geçerli değerler src/lib/constants.ts içindedir.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------- Kurum yapısı
+
+model Faculty {
+  id          String       @id @default(cuid())
+  name        String
+  code        String       @unique
+  departments Department[]
+  createdAt   DateTime     @default(now())
+}
+
+model Department {
+  id        String   @id @default(cuid())
+  facultyId String
+  faculty   Faculty  @relation(fields: [facultyId], references: [id])
+  name      String
+  code      String   @unique
+  users     User[]
+  createdAt DateTime @default(now())
+}
+
+// ---------------------------------------------------------------- Kimlik ve yetki
+
+model User {
+  id                String                   @id @default(cuid())
+  email             String                   @unique
+  passwordHash      String
+  role              String // STUDENT | COMMISSION | ADVISOR | ADMIN
+  isCommissionChair Boolean                  @default(false)
+  firstName         String
+  lastName          String
+  phone             String?
+  title             String?
+  departmentId      String?
+  department        Department?              @relation(fields: [departmentId], references: [id])
+  isActive          Boolean                  @default(true)
+  lastLoginAt       DateTime?
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
+  sessions          Session[]
+  studentProfile    StudentProfile?          @relation("StudentUser")
+  advisees          StudentProfile[]         @relation("AdvisorOf")
+  notifications     Notification[]
+  preferences       NotificationPreference[]
+  conversations     ChatConversation[]
+  auditLogs         AuditLog[]
+  pushSubscriptions PushSubscription[]
+
+  @@index([role])
+}
+
+model Session {
+  id         String   @id @default(cuid())
+  tokenHash  String   @unique
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  ip         String?
+  userAgent  String?
+
+  @@index([userId])
+}
+
+model StudentProfile {
+  id           String                  @id @default(cuid())
+  userId       String                  @unique
+  user         User                    @relation("StudentUser", fields: [userId], references: [id], onDelete: Cascade)
+  studentNo    String                  @unique
+  tcKimlikNo   String?
+  birthDate    DateTime?
+  classYear    Int?
+  advisorId    String?
+  advisor      User?                   @relation("AdvisorOf", fields: [advisorId], references: [id])
+  applications InternshipApplication[]
+  sicilFisleri PersonnelEvaluationForm[]
+  createdAt    DateTime                @default(now())
+  updatedAt    DateTime                @updatedAt
+
+  @@index([advisorId])
+}
+
+// ---------------------------------------------------------------- Staj dönemi, türü, firma
+
+model InternshipPeriod {
+  id           String                  @id @default(cuid())
+  name         String // örn. "2027 Yaz Stajı"
+  startDate    DateTime
+  endDate      DateTime
+  isActive     Boolean                 @default(true)
+  applications InternshipApplication[]
+  sicilFisleri PersonnelEvaluationForm[]
+  createdAt    DateTime                @default(now())
+}
+
+model InternshipType {
+  id               String                  @id @default(cuid())
+  code             String                  @unique
+  name             String
+  description      String?
+  requiredWorkDays Int? // null = yönergede tanımlanana kadar süre kontrolü yapılmaz
+  ruleSource       String? // kuralın dayanağı (yönerge maddesi / "VARSAYIM")
+  isActive         Boolean                 @default(true)
+  applications     InternshipApplication[]
+}
+
+model Company {
+  id            String                  @id @default(cuid())
+  name          String
+  address       String?
+  city          String?
+  phone         String?
+  email         String?
+  contactPerson String?
+  contactPhone  String?
+  taxNumber     String?
+  taxOffice     String?
+  employeeCount Int?
+  applications  InternshipApplication[]
+  createdAt     DateTime                @default(now())
+
+  @@index([name])
+}
+
+// ---------------------------------------------------------------- Başvuru
+
+model InternshipApplication {
+  id                 String                     @id @default(cuid())
+  studentId          String
+  student            StudentProfile             @relation(fields: [studentId], references: [id])
+  periodId           String?
+  period             InternshipPeriod?          @relation(fields: [periodId], references: [id])
+  typeId             String?
+  type               InternshipType?            @relation(fields: [typeId], references: [id])
+  companyId          String?
+  company            Company?                   @relation(fields: [companyId], references: [id])
+  startDate          DateTime?
+  endDate            DateTime?
+  includeSaturday    Boolean                    @default(false)
+  workDays           Int?
+  isPaid             Boolean                    @default(false)
+  bankName           String?
+  iban               String?
+  status             String                     @default("DRAFT")
+  aiResult           String? // PASSED | ISSUES | BLOCKED | PENDING
+  overrideAccepted   Boolean                    @default(false)
+  overrideNote       String?
+  overrideAt         DateTime?
+  submittedAt        DateTime?
+  approvedAt         DateTime?
+  reviewStartedAt    DateTime?
+  insuranceSentAt    DateTime?
+  completedAt        DateTime?
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+  documents          Document[]
+  reviews            ApplicationReview[]
+  statusHistory      ApplicationStatusHistory[]
+  insuranceItem      InsuranceExportItem?
+  diary              InternshipDiary?
+  sicilFisi          PersonnelEvaluationForm?
+  advisorItem        AdvisorTransferItem?
+  extraRequests      ExtraDocumentRequest[]
+
+  @@index([status])
+  @@index([studentId])
+  @@index([periodId])
+}
+
+model ApplicationStatusHistory {
+  id            String                @id @default(cuid())
+  applicationId String
+  application   InternshipApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  fromStatus    String?
+  toStatus      String
+  actorId       String?
+  note          String?
+  createdAt     DateTime              @default(now())
+
+  @@index([applicationId])
+}
+
+model ApplicationReview {
+  id            String                @id @default(cuid())
+  applicationId String
+  application   InternshipApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  reviewerId    String
+  decision      String // APPROVED | REVISION_REQUESTED | REJECTED
+  comment       String?
+  startedAt     DateTime?
+  decidedAt     DateTime              @default(now())
+  durationSec   Int?
+  comments      ReviewComment[]
+
+  @@index([applicationId])
+}
+
+model ReviewComment {
+  id         String            @id @default(cuid())
+  reviewId   String?
+  review     ApplicationReview? @relation(fields: [reviewId], references: [id])
+  documentId String
+  document   Document          @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  versionId  String?
+  authorId   String
+  page       Int?
+  comment    String
+  createdAt  DateTime          @default(now())
+}
+
+// İstisnai belge talebi (firma kuruluş gazetesi vb. yalnızca gerektiğinde, gerekçeli)
+model ExtraDocumentRequest {
+  id            String                @id @default(cuid())
+  applicationId String
+  application   InternshipApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  requestedById String
+  title         String
+  reason        String
+  status        String                @default("OPEN") // OPEN | FULFILLED | CANCELLED
+  documentId    String?
+  createdAt     DateTime              @default(now())
+  fulfilledAt   DateTime?
+}
+
+// ---------------------------------------------------------------- Belgeler
+
+model DocumentType {
+  id          String     @id @default(cuid())
+  code        String     @unique // APPLICATION_FORM | FEE_FORM | INSURANCE_EXCEL | SIGNED_ACCEPTANCE | EXTRA
+  name        String
+  description String?
+  requiredFor String // ALL | PAID | NONE
+  accept      String // ".pdf,.jpg"
+  maxSizeMb   Int        @default(10)
+  sortOrder   Int        @default(0)
+  uploadedBy  String     @default("STUDENT") // STUDENT | COMMISSION
+  documents   Document[]
+  rules       ValidationRule[]
+}
+
+model Document {
+  id               String            @id @default(cuid())
+  applicationId    String
+  application      InternshipApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  typeId           String
+  type             DocumentType      @relation(fields: [typeId], references: [id])
+  status           String            @default("UPLOADED") // UPLOADED | CHECKING | CHECKED | ACCEPTED | REVISION_REQUESTED
+  currentVersionNo Int               @default(0)
+  label            String?
+  versions         DocumentVersion[]
+  comments         ReviewComment[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@unique([applicationId, typeId, label])
+}
+
+model DocumentVersion {
+  id             String          @id @default(cuid())
+  documentId     String
+  document       Document        @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  versionNo      Int
+  storageKey     String
+  fileName       String
+  mimeType       String
+  sizeBytes      Int
+  sha256         String
+  pageCount      Int?
+  extractedText  String?
+  analysisStatus String          @default("PENDING") // PENDING | RUNNING | DONE | ERROR
+  analysisError  String?
+  analyzedAt     DateTime?
+  uploadedById   String
+  createdAt      DateTime        @default(now())
+  checks         DocumentCheck[]
+
+  @@unique([documentId, versionNo])
+}
+
+model ValidationRule {
+  id             String          @id @default(cuid())
+  code           String          @unique
+  name           String
+  description    String?
+  documentTypeId String?
+  documentType   DocumentType?   @relation(fields: [documentTypeId], references: [id])
+  checker        String // motor içindeki kontrol fonksiyonu anahtarı
+  params         String          @default("{}") // JSON
+  severity       String          @default("ERROR") // ERROR | WARNING | INFO
+  studentMessage String?
+  source         String? // "Görüşme – bilinen madde", "Yönerge md. x"
+  isActive       Boolean         @default(true)
+  sortOrder      Int             @default(0)
+  checks         DocumentCheck[]
+  updatedAt      DateTime        @updatedAt
+}
+
+model DocumentCheck {
+  id        String          @id @default(cuid())
+  versionId String
+  version   DocumentVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  ruleId    String?
+  rule      ValidationRule? @relation(fields: [ruleId], references: [id])
+  ruleCode  String
+  ruleName  String
+  result    String // PASSED | FAILED | MISSING | UNREADABLE | MANUAL_REVIEW | NOT_CHECKED
+  severity  String
+  message   String
+  page      Int?
+  details   String? // JSON
+  createdAt DateTime        @default(now())
+
+  @@index([versionId])
+  @@index([ruleCode, result])
+}
+
+// ---------------------------------------------------------------- Sigorta / Staj bürosu aktarımı
+
+model InsuranceExportBatch {
+  id           String                @id @default(cuid())
+  createdById  String
+  status       String                @default("DRAFT") // DRAFT | SENT | SIMULATED | FAILED | CANCELLED
+  recipient    String
+  subject      String
+  body         String
+  exportFileId String?
+  exportFile   ExportFile?           @relation(fields: [exportFileId], references: [id])
+  attempts     Int                   @default(0)
+  lastError    String?
+  sentAt       DateTime?
+  createdAt    DateTime              @default(now())
+  items        InsuranceExportItem[]
+}
+
+model InsuranceExportItem {
+  id            String                @id @default(cuid())
+  batchId       String
+  batch         InsuranceExportBatch  @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  applicationId String                @unique // aynı başvuru ikinci kez bir partiye eklenemez
+  application   InternshipApplication @relation(fields: [applicationId], references: [id])
+  rowData       String // JSON – gönderim anındaki satır
+}
+
+model ExportFile {
+  id          String                 @id @default(cuid())
+  kind        String // INSURANCE_XLSX | ADVISOR_XLSX | ADVISOR_CSV
+  storageKey  String
+  fileName    String
+  createdById String
+  createdAt   DateTime               @default(now())
+  insurance   InsuranceExportBatch[]
+  advisor     AdvisorTransferBatch[]
+}
+
+model EmailLog {
+  id          String    @id @default(cuid())
+  to          String
+  subject     String
+  body        String
+  attachments String? // JSON dosya adları
+  status      String // SENT | SIMULATED | FAILED
+  provider    String
+  error       String?
+  attempts    Int       @default(1)
+  relatedType String?
+  relatedId   String?
+  createdAt   DateTime  @default(now())
+  sentAt      DateTime?
+}
+
+// ---------------------------------------------------------------- Staj defteri
+
+model InternshipDiary {
+  id            String                @id @default(cuid())
+  applicationId String                @unique
+  application   InternshipApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  status        String                @default("UPLOADED") // UPLOADED | ANALYZING | IN_REVIEW | REVISION_REQUESTED | APPROVED
+  originalKey   String
+  fileName      String
+  pageCount     Int
+  aiSummary     String?
+  aiStatus      String                @default("PENDING")
+  criteria      String? // JSON – komisyonun manuel kriter değerlendirmesi
+  finalNote     String?
+  submittedAt   DateTime              @default(now())
+  reviewedAt    DateTime?
+  pages         DiaryPage[]
+}
+
+model DiaryPage {
+  id               String             @id @default(cuid())
+  diaryId          String
+  diary            InternshipDiary    @relation(fields: [diaryId], references: [id], onDelete: Cascade)
+  pageNo           Int
+  status           String             @default("PENDING") // PENDING | APPROVED | REVISION_REQUESTED | UNREADABLE
+  currentVersionNo Int                @default(1)
+  versions         DiaryPageVersion[]
+  reviews          DiaryReview[]
+
+  @@unique([diaryId, pageNo])
+}
+
+model DiaryPageVersion {
+  id          String    @id @default(cuid())
+  pageId      String
+  page        DiaryPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  versionNo   Int
+  storageKey  String
+  text        String?
+  ocrUsed     Boolean   @default(false)
+  readability String? // OK | LOW | UNREADABLE
+  aiSummary   String?
+  aiFindings  String? // JSON
+  createdAt   DateTime  @default(now())
+
+  @@unique([pageId, versionNo])
+}
+
+model DiaryReview {
+  id         String    @id @default(cuid())
+  pageId     String
+  page       DiaryPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  versionNo  Int
+  reviewerId String
+  decision   String // APPROVED | REVISION_REQUESTED | UNREADABLE
+  reason     String?
+  createdAt  DateTime  @default(now())
+}
+
+model DiaryCriterion {
+  id          String  @id @default(cuid())
+  name        String
+  description String?
+  isActive    Boolean @default(true)
+  sortOrder   Int     @default(0)
+}
+
+// ---------------------------------------------------------------- Sicil fişi arşivi
+
+model PersonnelEvaluationForm {
+  id                  String                 @id @default(cuid())
+  studentId           String
+  student             StudentProfile         @relation(fields: [studentId], references: [id])
+  applicationId       String?                @unique
+  application         InternshipApplication? @relation(fields: [applicationId], references: [id])
+  periodId            String?
+  period              InternshipPeriod?      @relation(fields: [periodId], references: [id])
+  companyName         String
+  storageKey          String
+  fileName            String
+  mimeType            String
+  physicalDeliveredAt DateTime
+  receivedByName      String?
+  uploadedById        String
+  readability         String? // OK | LOW | UNREADABLE
+  extractedText       String?
+  note                String?
+  createdAt           DateTime               @default(now())
+
+  @@index([companyName])
+}
+
+// ---------------------------------------------------------------- Danışman aktarımı
+
+model AdvisorTransferBatch {
+  id           String                @id @default(cuid())
+  createdById  String
+  provider     String // FILE_EXPORT | GOOGLE_SHEETS | MS_GRAPH ...
+  status       String                @default("PENDING") // PENDING | DONE | FAILED
+  attempts     Int                   @default(0)
+  lastError    String?
+  exportFileId String?
+  exportFile   ExportFile?           @relation(fields: [exportFileId], references: [id])
+  createdAt    DateTime              @default(now())
+  completedAt  DateTime?
+  items        AdvisorTransferItem[]
+}
+
+model AdvisorTransferItem {
+  id            String                @id @default(cuid())
+  batchId       String
+  batch         AdvisorTransferBatch  @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  applicationId String                @unique // mükerrer aktarım engeli
+  application   InternshipApplication @relation(fields: [applicationId], references: [id])
+  rowData       String
+}
+
+// ---------------------------------------------------------------- Chatbot ve bilgi havuzu
+
+model ChatConversation {
+  id        String        @id @default(cuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+  messages  ChatMessage[]
+}
+
+model ChatMessage {
+  id             String           @id @default(cuid())
+  conversationId String
+  conversation   ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           String // USER | ASSISTANT
+  content        String
+  question       String? // asistan mesajında, yanıtlanan soru
+  outcome        String? // ANSWERED | OUT_OF_SCOPE | NO_ANSWER | CALENDAR
+  sources        String? // JSON
+  confidence     Float?
+  reviewStatus   String           @default("NONE") // NONE | PENDING | APPROVED | CORRECTED | ANSWERED | REJECTED
+  reviewedById   String?
+  reviewedAt     DateTime?
+  staffAnswer    String?
+  reviewNote     String?
+  createdAt      DateTime         @default(now())
+
+  @@index([reviewStatus])
+}
+
+model KnowledgeDocument {
+  id            String           @id @default(cuid())
+  title         String
+  kind          String // GUIDELINE | REGULATION | DEPARTMENT_RULE | FACULTY_RULE | FAQ | ANNOUNCEMENT
+  content       String
+  sourceUrl     String?
+  version       String?
+  effectiveDate DateTime?
+  isActive      Boolean          @default(true)
+  isPlaceholder Boolean          @default(false)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  chunks        KnowledgeChunk[]
+}
+
+model KnowledgeChunk {
+  id         String            @id @default(cuid())
+  documentId String
+  document   KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  ref        String? // ilgili madde / başlık
+  content    String
+  terms      String // normalize edilmiş arama terimleri
+}
+
+model ApprovedAnswer {
+  id              String   @id @default(cuid())
+  question        String
+  answer          String
+  terms           String
+  approvedById    String
+  sourceMessageId String?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------- Akademik takvim
+
+model AcademicCalendar {
+  id         String          @id @default(cuid())
+  name       String // "2026-2027 Akademik Yılı"
+  startDate  DateTime
+  endDate    DateTime
+  isVerified Boolean         @default(false)
+  source     String?
+  events     CalendarEvent[]
+}
+
+model CalendarEvent {
+  id         String           @id @default(cuid())
+  calendarId String?
+  calendar   AcademicCalendar? @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+  type       String // SEMESTER | EXAM | HOLIDAY | HALF_HOLIDAY | INTERNSHIP_WINDOW | DEADLINE | OTHER
+  title      String
+  startDate  DateTime
+  endDate    DateTime
+  isVerified Boolean          @default(false)
+  source     String?
+
+  @@index([type, startDate])
+}
+
+// ---------------------------------------------------------------- Portal içerikleri
+
+model Announcement {
+  id          String   @id @default(cuid())
+  title       String
+  body        String
+  isPinned    Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  publishedAt DateTime @default(now())
+  createdById String
+}
+
+model PortalResource {
+  id           String   @id @default(cuid())
+  groupKey     String // aynı belgenin sürümleri aynı anahtarı paylaşır
+  category     String // GUIDELINE | REGULATION | FORM | TEMPLATE | INFO
+  audience     String   @default("ALL") // ALL | PAID | UNPAID
+  title        String
+  description  String?
+  versionLabel String
+  formCode     String?
+  isCurrent    Boolean  @default(true)
+  isActive     Boolean  @default(true)
+  storageKey   String?
+  fileName     String?
+  mimeType     String?
+  createdById  String
+  createdAt    DateTime @default(now())
+
+  @@index([groupKey])
+}
+
+model GuideStep {
+  id          String   @id @default(cuid())
+  stepNo      Int      @unique
+  title       String
+  description String?
+  imageKey    String?
+  isActive    Boolean  @default(true)
+  isPlaceholder Boolean @default(true)
+  updatedAt   DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------- Bildirimler
+
+model NotificationPreference {
+  id      String  @id @default(cuid())
+  userId  String
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel String // IN_APP | EMAIL | TELEGRAM | WHATSAPP | PUSH
+  enabled Boolean @default(false)
+  address String? // e-posta, telegram chat id, telefon
+
+  @@unique([userId, channel])
+}
+
+model Notification {
+  id         String                 @id @default(cuid())
+  userId     String
+  user       User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event      String
+  title      String
+  body       String
+  link       String?
+  readAt     DateTime?
+  createdAt  DateTime               @default(now())
+  deliveries NotificationDelivery[]
+
+  @@index([userId, readAt])
+}
+
+model NotificationDelivery {
+  id             String       @id @default(cuid())
+  notificationId String
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  channel        String
+  status         String // SENT | SIMULATED | FAILED | SKIPPED
+  provider       String
+  error          String?
+  attempts       Int          @default(1)
+  createdAt      DateTime     @default(now())
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  data      String
+  createdAt DateTime @default(now())
+}
+
+// ---------------------------------------------------------------- Sistem
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id])
+  action     String
+  entityType String?
+  entityId   String?
+  details    String?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model SystemSetting {
+  key       String   @id
+  value     String // JSON
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+}
+
+model Job {
+  id          String    @id @default(cuid())
+  type        String
+  payload     String
+  status      String    @default("QUEUED") // QUEUED | RUNNING | DONE | FAILED
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(3)
+  runAt       DateTime  @default(now())
+  lockedAt    DateTime?
+  lastError   String?
+  createdAt   DateTime  @default(now())
+  finishedAt  DateTime?
+
+  @@index([status, runAt])
+}

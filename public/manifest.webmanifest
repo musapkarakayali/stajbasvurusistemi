@@ -1,0 +1,11 @@
+{
+  "name": "Akıllı Staj Yönetim Sistemi",
+  "short_name": "Akıllı Staj",
+  "description": "Su Ürünleri Fakültesi staj başvuru, defter ve arşiv yönetimi",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#1d55ed",
+  "lang": "tr",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
