@@ -18,3 +18,5 @@ storage/
 !.env.example
 *.db-wal
 *.db-shm
+.vercel/
+prisma/cloud.prisma

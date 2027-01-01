@@ -99,13 +99,13 @@ export default async function ApplicationsList({ searchParams }: { searchParams:
                 <th>Tür</th>
                 <th>Durum</th>
                 <th>Gönderim</th>
-                <th>Son karar</th>
+                <th>Son karar</th><th>İşlem</th>
               </tr>
             </thead>
             <tbody>
               {apps.map((a) => {
                 return (
-                  <tr key={a.id} className="cursor-pointer">
+                  <tr key={a.id} className="hover:bg-slate-50">
                     <td>
                       <Link href={`/komisyon/basvurular/${a.id}`} className="font-medium text-slate-900 hover:text-brand-700">
                         {a.student.user.firstName} {a.student.user.lastName}
@@ -125,6 +125,7 @@ export default async function ApplicationsList({ searchParams }: { searchParams:
                     </td>
                     <td className="whitespace-nowrap text-slate-500">{a.submittedAt ? fmtDateTime(a.submittedAt) : "—"}</td>
                     <td className="text-xs text-slate-500">{a.reviews[0] ? fmtDateTime(a.reviews[0].decidedAt) : "—"}</td>
+                    <td><Link prefetch={false} href={`/komisyon/basvurular/${a.id}`} className={btnClass("secondary","sm")}>{a.status==="UNDER_REVIEW" ? "İncele" : "Aç"}</Link></td>
                   </tr>
                 );
               })}

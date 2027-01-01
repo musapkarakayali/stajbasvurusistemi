@@ -42,12 +42,30 @@ export default async function StudentHome() {
       )}
 
       {!full ? (
-        <EmptyState
-          icon={<FilePlus2 className="h-10 w-10" />}
-          title="Henüz bir staj başvurunuz yok"
-          description="Başvurunuzu oluşturun; bilgilerinizi girip belgelerinizi yükledikçe sistem eksikleri anında gösterir."
-          action={<LinkButton href="/ogrenci/basvuru/yeni">Yeni başvuru oluştur</LinkButton>}
-        />
+        <section className="rounded-2xl border border-brand-100 bg-white p-5 shadow-sm sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-brand-700">Başvurularım · 0 kayıt</p>
+              <h2 className="mt-1 text-xl font-semibold text-slate-900">İlk staj başvurunu oluştur</h2>
+              <p className="mt-1 text-sm text-slate-600">Henüz başvurun yok. Taslağı kaydedip daha sonra devam edebilirsin.</p>
+            </div>
+            <LinkButton href="/ogrenci/basvuru/yeni"><FilePlus2 className="h-4 w-4" /> Yeni başvuru oluştur</LinkButton>
+          </div>
+          <ol className="my-5 grid gap-3 sm:grid-cols-3">
+            {[
+              ["Stajını seç", "Staj türünü, dönemi ve ücret durumunu belirle."],
+              ["Bilgileri kaydet", "Firma bilgilerini ve başlangıç ile bitiş tarihlerini gir."],
+              ["Belgeleri yükle", "Başvuru formu ve Excel dosyasını ekle. Ücretli staj için Ek-2 de gerekli."],
+            ].map(([title,body],i) => <li className="rounded-xl bg-slate-50 p-4" key={title}>
+              <div className="flex items-center gap-2 text-sm font-semibold"><span className="grid h-6 w-6 place-items-center rounded-full bg-brand-100 text-xs text-brand-800">{i+1}</span>{title}</div>
+              <p className="mt-2 text-sm text-slate-600">{body}</p>
+            </li>)}
+          </ol>
+          <div className="flex flex-wrap gap-5 text-sm font-medium text-brand-700">
+            <Link href="/portal/evraklar">Güncel formları indir →</Link>
+            <Link href="/portal/takvim">Staj günlerini hesapla →</Link>
+          </div>
+        </section>
       ) : (
         <Card
           title={

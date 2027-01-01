@@ -52,6 +52,7 @@ export function ChatWidget() {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [conv, setConv] = useState<string | null>(null);
   const [text, setText] = useState("");
+  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
@@ -62,20 +63,30 @@ export function ChatWidget() {
 
   useEffect(() => {
     if (!open) return;
-    fetch("/api/chat")
+    const controller = new AbortController();
+    setLoading(true);
+    fetch("/api/chat", { signal: controller.signal })
       .then((r) => r.json())
       .then((j) => {
+        if (controller.signal.aborted) return;
+        if (j.error) throw new Error(j.error);
         setMsgs(j.messages ?? []);
         setConv(j.conversationId ?? null);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!controller.signal.aborted) setError("Sohbet geçmişi yüklenemedi.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
   }, [open]);
 
-  useEffect(() => end.current?.scrollIntoView({ behavior: "smooth" }), [msgs, busy]);
+  useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, busy]);
 
   const ask = async (q: string) => {
     const question = q.trim();
-    if (!question || busy) return;
+    if (!question || loading || busy) return;
     setError(null);
     setBusy(true);
     setText("");
@@ -172,6 +183,7 @@ export function ChatWidget() {
                 </div>
               ),
             )}
+            {loading && <p className="text-xs text-slate-500">Sohbet yükleniyor…</p>}
             {busy && (
               <div className="flex items-center gap-2 text-xs text-slate-400">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" /> Kaynaklar taranıyor…
@@ -201,7 +213,7 @@ export function ChatWidget() {
               placeholder="Stajla ilgili sorunuzu yazın…"
               className="input max-h-28 min-h-[40px] resize-none"
             />
-            <button type="submit" disabled={busy || !text.trim()} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-40" aria-label="Gönder">
+            <button type="submit" disabled={loading || busy || !text.trim()} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-40" aria-label="Gönder">
               <Send className="h-4 w-4" />
             </button>
           </form>

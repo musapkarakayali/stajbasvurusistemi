@@ -84,6 +84,15 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ kind
   const download = req.nextUrl.searchParams.get("download") === "1";
   if (r.sensitive) await audit(user.id, download ? "file.download" : "file.view", kind, id);
   const ext = path.extname(r.fileName).toLowerCase() || path.extname(r.key).toLowerCase();
+  if (kind === "version" && ext === ".xlsx" && req.nextUrl.searchParams.get("preview") === "sheet") {
+    try {
+      const { previewSheets } = await import("@/lib/services/excel");
+      const sheets = await previewSheets(data);
+      return NextResponse.json({sheets}, {headers:{"Cache-Control":"private, no-store"}});
+    } catch {
+      return NextResponse.json({error:"Excel açılamadı."},{status:422});
+    }
+  }
   const ascii = r.fileName.normalize("NFKD").replace(/[^\x20-\x7e]/g, "_").replace(/"/g, "");
   return new NextResponse(new Uint8Array(data), {
     headers: {

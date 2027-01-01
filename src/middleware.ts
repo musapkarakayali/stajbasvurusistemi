@@ -7,6 +7,15 @@ import { NextResponse, type NextRequest } from "next/server";
 const PUBLIC = ["/giris", "/api/health", "/manifest.webmanifest", "/sw.js", "/icon.svg"];
 
 export function middleware(req: NextRequest) {
+  if (process.env.VERCEL || process.env.DEMO_MODE === "1") {
+    const password = process.env.DEMO_ACCESS_PASSWORD;
+    if (!password || password.length < 16) return new NextResponse("Demo kapalı", { status: 503 });
+    if (req.headers.get("authorization") !== "Basic " + btoa("demo:" + password)) {
+      return new NextResponse("Demo erişimi gerekli", { status: 401, headers: {
+        "WWW-Authenticate": 'Basic realm="Staj Demo"', "Cache-Control": "no-store",
+      } });
+    }
+  }
   const { pathname } = req.nextUrl;
   if (PUBLIC.some((p) => pathname.startsWith(p)) || pathname.startsWith("/_next")) return NextResponse.next();
   if (!req.cookies.get("ssys_session")) {

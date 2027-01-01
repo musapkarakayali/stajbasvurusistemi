@@ -40,8 +40,24 @@ export const localStorage: StorageAdapter = {
   },
 };
 
-export const storage: StorageAdapter = localStorage;
-export const storageRoot = ROOT;
+const postgresFiles: StorageAdapter = {
+  async put(key, data) {
+    const { db } = await import("./db");
+    await db.demoFile.create({ data: { key, data: new Uint8Array(data) } });
+  },
+  async get(key) {
+    const { db } = await import("./db");
+    const file = await db.demoFile.findUniqueOrThrow({ where: { key } });
+    return Buffer.from(file.data);
+  },
+  async exists(key) {
+    const { db } = await import("./db");
+    return !!await db.demoFile.findUnique({ where: { key }, select: { key: true } });
+  },
+};
+const cloud = process.env.DEMO_MODE === "1";
+export const storage: StorageAdapter = cloud ? postgresFiles : localStorage;
+export const storageRoot = cloud ? "PostgreSQL · staj_demo" : ROOT;
 
 export function newKey(prefix: string, fileName: string) {
   const ext = path.extname(fileName).toLowerCase().replace(/[^.a-z0-9]/g, "").slice(0, 8);

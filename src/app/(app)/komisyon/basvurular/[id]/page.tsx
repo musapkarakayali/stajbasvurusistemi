@@ -29,6 +29,8 @@ export default async function ReviewPage({ params, searchParams }: { params: Pro
   if (canDecide && app.status === "UNDER_REVIEW") await markReviewStarted(app.id);
   const status = app.status as AppStatus;
   const completion = await completionOf(app);
+  const reviewers = await db.user.findMany({where:{id:{in:app.reviews.map(r=>r.reviewerId)}},select:{id:true,firstName:true,lastName:true}});
+  const names = new Map(reviewers.map(r=>[r.id, r.firstName+" "+r.lastName]));
   const ctx = await loadCalendarContext();
   const dates = validateInternshipDates({ start: app.startDate ? toKey(app.startDate) : null, end: app.endDate ? toKey(app.endDate) : null, includeSaturday: app.includeSaturday, requiredWorkDays: app.type?.requiredWorkDays }, ctx);
 
@@ -64,12 +66,12 @@ export default async function ReviewPage({ params, searchParams }: { params: Pro
 
       <div className="grid gap-5 xl:grid-cols-12">
         {/* --- Belge görüntüleyici --- */}
-        <div className="space-y-4 xl:col-span-7">
+        <div className="min-w-0 space-y-4 xl:col-span-7">
           <Card bodyClassName="p-0">
             <div className="flex flex-wrap gap-1 border-b border-slate-100 p-2">
               {docs.map((d) => {
                 return (
-                  <Link key={d.id} href={`/komisyon/basvurular/${app.id}?belge=${d.id}`} className={cx("flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm", d.id === doc?.id ? "bg-brand-50 font-medium text-brand-700" : "text-slate-600 hover:bg-slate-50")}>
+                  <Link key={d.id} scroll={false} aria-current={d.id === doc?.id ? "page" : undefined} href={`/komisyon/basvurular/${app.id}?belge=${d.id}`} className={cx("flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm", d.id === doc?.id ? "bg-brand-50 font-medium text-brand-700" : "text-slate-600 hover:bg-slate-50")}>
                     {d.type.name}
                     {d.label ? ` – ${d.label}` : ""}
                     {d.status === "REVISION_REQUESTED" && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />}
@@ -138,20 +140,40 @@ export default async function ReviewPage({ params, searchParams }: { params: Pro
         </div>
 
         {/* --- Bilgi ve karar paneli --- */}
-        <div className="space-y-4 xl:col-span-5">
+        <div className="min-w-0 space-y-4 xl:col-span-5">
           {canDecide && status === "UNDER_REVIEW" && (
             <Card title="Komisyon kararı" description="Belgeleri inceleyip kararınızı kaydedin. Düzeltme için ilgili belgeyi seçip gerekçenizi yazın.">
+              <div className="mb-4 rounded-xl bg-slate-50 p-3 text-sm">
+                <p className="font-medium">Zorunlu belgeler · {completion.requiredTypes.length-completion.missingDocs.length}/{completion.requiredTypes.length} yüklendi</p>
+                {completion.requiredTypes.map(t=>{
+                  const item=docs.find(d=>d.typeId===t.id);
+                  return item ? <Link key={t.id} href={link({belge:item.id,v:undefined,sayfa:1,karsilastir:undefined})} scroll={false}
+                    className="mt-2 flex items-center justify-between gap-2 text-brand-700 hover:underline">
+                    {t.name} <span className="text-xs">{doc?.id===item.id ? "Açık · " : ""}v{item.currentVersionNo}</span>
+                  </Link> : <p key={t.id} className="text-red-700">{t.name} eksik</p>;
+                })}
+              </div>
+              {completion.missingInfo.length>0 && <p className="mb-2 text-sm text-amber-800">Eksik bilgiler: {completion.missingInfo.join(", ")}</p>}
+              {doc && version && doc.currentVersionNo!==version.versionNo && <p className="mb-2 text-sm text-amber-800">Eski sürüm açık. Onay için güncel sürüme dönün.</p>}
               <div className="grid gap-2 sm:grid-cols-3">
-                <Modal title="Başvuruyu onayla" trigger={<button className={`${btnClass("success")} w-full`}><CheckCircle2 className="h-4 w-4" /> Onayla</button>}>
+                <Modal title="Başvuruyu onayla" trigger={<button disabled={completion.percent<100 || !!(doc && version && doc.currentVersionNo!==version.versionNo)} className={`${btnClass("success")} w-full`}><CheckCircle2 className="h-4 w-4" /> Onayla</button>}>
                   <ActionForm action={decideAction} className="space-y-3">
                     <input type="hidden" name="appId" value={app.id} />
                     <input type="hidden" name="decision" value="APPROVED" />
+                    <div className="rounded-lg bg-slate-50 p-3 text-sm">
+                      <strong>{s.user.firstName} {s.user.lastName} · {s.studentNo}</strong>
+                      <p>{app.company?.name} · {app.isPaid ? "Ücretli" : "Ücretsiz"}</p>
+                      <p>{fmtDate(app.startDate)} – {fmtDate(app.endDate)} · {app.workDays} iş günü</p>
+                      <ul className="mt-2 list-inside list-disc text-xs text-slate-600">
+                        {reviewable.map(d=><li key={d.id}>{d.type.name} · v{d.currentVersionNo}</li>)}
+                      </ul>
+                    </div>
                     <Field label="Not (isteğe bağlı)">
                       <textarea name="comment" rows={2} className="input" />
                     </Field>
-                    <p className="text-xs text-slate-500">Onaydan sonra başvuru “Büroya gönderime hazır” listesine eklenir.</p>
+                    <p className="text-xs text-slate-500">Öğrenciye onay bildirimi gider. Başvuru sigorta listesine eklenir. Büroya e-posta gönderimi ayrı bir işlemdir.</p>
                     <div className="flex justify-end">
-                      <SubmitButton variant="success">Onayla</SubmitButton>
+                      <SubmitButton variant="success">Başvuruyu onayla</SubmitButton>
                     </div>
                   </ActionForm>
                 </Modal>
@@ -173,7 +195,7 @@ export default async function ReviewPage({ params, searchParams }: { params: Pro
                         </div>
                       );
                     })}
-                    <Field label="Genel not (isteğe bağlı)">
+                    <Field label="Genel not (belge açıklaması yoksa zorunlu)">
                       <textarea name="comment" rows={2} className="input" />
                     </Field>
                     <div className="flex justify-end">
@@ -199,7 +221,7 @@ export default async function ReviewPage({ params, searchParams }: { params: Pro
           )}
           {canDecide && status === "APPROVED" && (
             <Alert tone="teal" icon={<Info className="h-4 w-4" />}>
-              Onaylandı, staj bürosuna gönderilmeyi bekliyor.{" "}
+              Başvuru onaylandı. Sigorta aktarımı bekleniyor.{" "}
               <Link href="/komisyon/sigorta" className="font-medium underline">
                 Gönderim ekranına git
               </Link>
@@ -302,7 +324,7 @@ export default async function ReviewPage({ params, searchParams }: { params: Pro
                   <div className="flex items-center justify-between">
                     <Badge tone={r.decision === "APPROVED" ? "green" : r.decision === "REJECTED" ? "red" : "amber"}>{r.decision === "APPROVED" ? "Onay" : r.decision === "REJECTED" ? "Ret" : "Düzeltme istendi"}</Badge>
                     <span className="text-[11px] text-slate-400">
-                      {fmtDateTime(r.decidedAt)} · {fmtDuration(r.durationSec)}
+                      {names.get(r.reviewerId)} · {fmtDateTime(r.decidedAt)} · {fmtDuration(r.durationSec)}
                     </span>
                   </div>
                   {r.comment && <p className="mt-1 text-xs text-slate-600">{r.comment}</p>}

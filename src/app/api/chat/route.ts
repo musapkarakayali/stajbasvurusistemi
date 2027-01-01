@@ -14,9 +14,9 @@ export async function GET() {
   const conv = await db.chatConversation.findFirst({
     where: { userId: user.id },
     orderBy: { createdAt: "desc" },
-    include: { messages: { orderBy: { createdAt: "asc" }, take: 100 } },
+    include: { messages: { orderBy: { createdAt: "desc" }, take: 100 } },
   });
-  return NextResponse.json({ conversationId: conv?.id ?? null, messages: conv?.messages.map(serialize) ?? [] });
+  return NextResponse.json({ conversationId: conv?.id ?? null, messages: conv?.messages.reverse().map(serialize) ?? [] });
 }
 
 export async function POST(req: NextRequest) {

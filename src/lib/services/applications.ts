@@ -181,6 +181,17 @@ export async function decideApplication(opts: {
   if (app.status !== "UNDER_REVIEW" && !(opts.decision === "REVISION_REQUESTED" && app.status === "APPROVED")) {
     throw new AppError("Bu başvuru şu anda karar verilebilir durumda değil.");
   }
+  if (opts.decision === "APPROVED") {
+    const check = await completionOf(app);
+    if (check.missingDocs.length || check.missingInfo.length) throw new AppError("Eksik bilgi veya belge var. Düzeltme isteyin.");
+    for (const type of check.requiredTypes) {
+      const doc = app.documents.find(d=>d.typeId===type.id && !d.label);
+      const version = doc && currentVersion(doc);
+      if (!version || doc.status === "REVISION_REQUESTED" || !(await storage.exists(version.storageKey))) {
+        throw new AppError(type.name + " için güncel belgeye erişilemiyor. Düzeltme isteyin.");
+      }
+    }
+  }
   const started = app.reviewStartedAt ?? app.submittedAt;
   const durationSec = started ? Math.round((Date.now() - started.getTime()) / 1000) : null;
   const link = `/ogrenci/basvuru/${app.id}`;
@@ -191,6 +202,7 @@ export async function decideApplication(opts: {
   const revisions = opts.decision === "REVISION_REQUESTED" ? opts.revisionDocs!.map(r => {
     const doc = app.documents.find(d => d.id === r.documentId && d.type.uploadedBy === "STUDENT" && d.type.code !== "EXTRA");
     if (!doc) throw new AppError("Düzeltme için bu başvuruya ait öğrenci belgesi seçin.");
+    if (!r.comment.trim() && !opts.comment?.trim()) throw new AppError(doc.type.name + " için düzeltme gerekçesi yazın veya genel not girin.");
     const version = currentVersion(doc);
     if (r.page != null && (!Number.isInteger(r.page) || r.page < 1 || (version?.pageCount && r.page > version.pageCount))) throw new AppError("Belge sayfa numarası geçersiz.");
     return { doc, version, ...r };

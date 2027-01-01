@@ -1,3 +1,4 @@
+import { allowExamples } from "@/lib/fixtures/first-students";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Clock, Download, FileWarning, Info, Notebook, Send, ShieldAlert, History, Paperclip } from "lucide-react";
@@ -15,7 +16,7 @@ import { FileLine, Timeline } from "@/components/app-parts";
 import { PaidSwitch } from "@/components/toggle-section";
 import { dateInput, fmtDate, fmtDateTime } from "@/lib/format";
 import { formatPhone } from "@/lib/validators";
-import { backToDraftAction, saveApplicationAction, submitApplicationAction, uploadDocumentAction, uploadExtraAction } from "../../actions";
+import { exampleFilesAction, backToDraftAction, saveApplicationAction, submitApplicationAction, uploadDocumentAction, uploadExtraAction } from "../../actions";
 
 export const metadata = { title: "Başvuru" };
 
@@ -88,6 +89,17 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
 
       <div className="grid gap-6 xl:grid-cols-5">
         <div className="space-y-6 xl:col-span-3">
+          {status === "DRAFT" && allowExamples(user.email,user.studentNo) && completion.missingDocs.length > 0 && (
+            <div className="rounded-xl border border-brand-100 bg-brand-50 p-4">
+              <h2 className="text-sm font-semibold text-brand-900">Demo belgeleri</h2>
+              {completion.missingInfo.length ? <a className="mt-1 block text-sm text-brand-700 underline" href="#staj-bilgileri">Önce eksik bilgileri tamamla ve kaydet →</a> :
+                <ActionForm action={exampleFilesAction} className="mt-2 space-y-3">
+                  <input type="hidden" name="appId" value={app.id} />
+                  <p className="text-sm text-slate-700">Kaydedilen bilgilerle {app.isPaid ? "başvuru formu, Ek-2 ve Excel" : "başvuru formu ve Excel"} oluşturabilirsin. Sadece eksik belgeler eklenir. İstersen aşağıdan kendin dosya yükleyebilirsin.</p>
+                  <SubmitButton variant="secondary">Örnek belgeleri ekle</SubmitButton>
+                </ActionForm>}
+            </div>
+          )}
           {/* --- Belgeler --- */}
           <Card title="Belgeler" description={`${app.isPaid ? "Ücretli stajda 3" : "Ücretsiz stajda 2"} zorunlu belge yüklenir. Gönderdiğiniz belgeleri staj komisyonu inceleyecek.`}>
             <div className="space-y-5">
@@ -224,7 +236,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 {canSubmit && (
                   <ActionForm action={submitApplicationAction}>
                     <input type="hidden" name="appId" value={app.id} />
-                    <SubmitButton className="w-full" disabled={completion.missingDocs.length > 0}>
+                    <SubmitButton className="w-full" disabled={completion.percent < 100 || app.documents.some(d => d.status === "REVISION_REQUESTED")}>
                       <Send className="h-4 w-4" /> {status === "DRAFT" ? "Başvuruyu gönder" : status === "REVISION_REQUESTED" ? "Düzeltmeleri gönder" : "Tekrar kontrol et ve gönder"}
                     </SubmitButton>
                   </ActionForm>
@@ -243,6 +255,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
 
 
           {/* --- Bilgiler --- */}
+          <div id="staj-bilgileri" className="scroll-mt-20" />
           <Card title="Staj bilgileri" description={infoEditable ? "Taslak olarak istediğiniz zaman kaydedebilirsiniz." : "Bu aşamada bilgiler değiştirilemez."}>
             <div className="mb-4 rounded-lg bg-slate-50 p-3">
               <KV

@@ -116,8 +116,8 @@ export async function saveKnowledgeAction(_: unknown, f: FormData): R {
     if (data.title.length < 3 || data.content.length < 20) throw new AppError("Başlık ve en az 20 karakterlik içerik girilmelidir.");
     const doc = id ? await db.knowledgeDocument.update({ where: { id }, data }) : await db.knowledgeDocument.create({ data });
     const n = await reindexKnowledgeDocument(doc.id);
-    await audit(user.id, id ? "knowledge.update" : "knowledge.create", "KnowledgeDocument", doc.id, { chunks: n });
-    return { ok: true as const, message: `Kaynak kaydedildi ve ${n} parçaya bölünerek chatbot dizinine eklendi.` };
+    await audit(user.id, id ? "knowledge.update" : "knowledge.create", "KnowledgeDocument", doc.id, { chunks: n, isActive: doc.isActive, sourceUrl: doc.sourceUrl });
+    return { ok: true as const, message: !doc.isActive ? "Taslak kaydedildi. Öğrencilere yayımlanmadı." : `Kaynak kaydedildi ve ${n} parçaya bölünerek chatbot dizinine eklendi.` };
   });
 }
 

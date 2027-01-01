@@ -1,3 +1,4 @@
+import { allowExamples } from "@/lib/fixtures/first-students";
 import { requirePageUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { Card, Field, PageHeader } from "@/components/ui";
@@ -7,7 +8,7 @@ import { createApplicationAction } from "../../actions";
 export const metadata = { title: "Yeni başvuru" };
 
 export default async function NewApplication() {
-  await requirePageUser(["STUDENT"]);
+  const user = await requirePageUser(["STUDENT"]);
   const [types, periods, docTypes] = await Promise.all([
     db.internshipType.findMany({ where: { isActive: true }, orderBy: { code: "asc" } }),
     db.internshipPeriod.findMany({ where: { isActive: true }, orderBy: { startDate: "desc" } }),
@@ -61,6 +62,14 @@ export default async function NewApplication() {
             </div>
             <p className="mt-2 text-xs text-slate-400">Ücret durumunu taslak aşamasında değiştirebilirsiniz.</p>
           </fieldset>
+          {allowExamples(user.email,user.studentNo) && (
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-dashed border-brand-200 bg-brand-50 p-4">
+              <input type="checkbox" name="example" value="1" className="mt-1" />
+              <span><strong className="block text-sm text-brand-900">Örnek firma ve tarihlerle başla</strong>
+                <span className="mt-1 block text-xs text-slate-600">Sadece demo için. Bilgileri değiştirebilir, sonraki adımda örnek belgeleri ekleyebilirsin. Taslak kendiliğinden gönderilmez.</span>
+              </span>
+            </label>
+          )}
           <div className="flex justify-end">
             <SubmitButton>Taslağı oluştur ve devam et</SubmitButton>
           </div>

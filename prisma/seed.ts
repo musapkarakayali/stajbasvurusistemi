@@ -1,3 +1,5 @@
+import { demoAnswers } from "./demo-answers";
+import { importCivaFaq } from "./civa-faq";
 /**
  * Demo / test verisi. TAMAMEN SENTETİKTİR — gerçek öğrenci, firma veya kimlik bilgisi içermez.
  *
@@ -5,6 +7,7 @@
  * komisyon kararı → sigorta partisi → defter → sicil → danışman aktarımı) üzerinden
  * oluşturulur. Böylece seed aynı zamanda uçtan uca bir entegrasyon testi işlevi görür.
  */
+import { addFirstStudents } from "./first-students";
 import bcrypt from "bcryptjs";
 import { db } from "../src/lib/db";
 import { storage, newKey } from "../src/lib/storage";
@@ -28,6 +31,7 @@ const d = (s: string) => new Date(`${s}T00:00:00.000Z`);
 async function main() {
   console.log("→ Seed başlıyor (sentetik veri)");
   if (process.env.SMTP_HOST || process.env.TELEGRAM_BOT_TOKEN || process.env.WHATSAPP_CLOUD_TOKEN) throw new Error("Demo kurulumu için harici gönderim kanallarını kapatınız.");
+  if (await db.faculty.count() || await db.user.count()) throw new Error("Kurulum için boş demo şeması gerekiyor.");
   const hash = await bcrypt.hash(PASSWORD, 10);
 
   // ---------------------------------------------------------- Kurum
@@ -318,6 +322,9 @@ Madde 8 – Firma kuruluş gazetesi, imza sirküleri, eğitmen diploması veya S
   }
   await db.auditLog.create({ data: { actorId: admin.id, action: "system.seed", details: JSON.stringify({ note: "Sentetik demo verisi oluşturuldu" }) } });
 
+  await addFirstStudents();
+  await importCivaFaq();
+  await demoAnswers(chair.id);
   const counts = await db.internshipApplication.groupBy({ by: ["status"], _count: true });
   console.log("→ Başvuru durumları:", Object.fromEntries(counts.map((c) => [c.status, c._count])));
   console.log(`→ Seed tamamlandı. Tüm demo hesapların parolası: ${PASSWORD}`);

@@ -47,3 +47,26 @@ export function buildCsv(columns: ExportColumn[], rows: Row[]): Buffer {
   // BOM: Excel'in Türkçe karakterleri doğru açması için
   return Buffer.from("\uFEFF" + lines.join("\r\n"), "utf8");
 }
+
+/** Excel hücrelerini düz metin olarak döndürür. Formül ve bağlantılar çalıştırılmaz. */
+export async function previewSheets(data: Buffer) {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(data as unknown as ArrayBuffer);
+  return wb.worksheets.filter(s => s.state === "visible" || !s.state).slice(0, 6).map(sheet => {
+    let truncated = sheet.columnCount > 40 || sheet.actualRowCount > 100 || wb.worksheets.length > 6;
+    const width = Math.min(sheet.columnCount, 40);
+    const rows:string[][] = [];
+    sheet.eachRow(row => {
+      if (rows.length >= 100) return;
+      rows.push(Array.from({length:width}, (_,i) => {
+        const cell = row.getCell(i+1);
+        const value = cell.value;
+        const text = value instanceof Date ? value.toLocaleDateString("tr-TR",{timeZone:"UTC"}) :
+          cell.type === ExcelJS.ValueType.Formula ? "=" + cell.formula : cell.text;
+        if (text.length > 512) truncated = true;
+        return text.slice(0,512);
+      }));
+    });
+    return { name:sheet.name,rows,truncated };
+  });
+}

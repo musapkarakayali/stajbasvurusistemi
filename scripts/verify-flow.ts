@@ -1,3 +1,6 @@
+import { importCivaFaq } from "../prisma/civa-faq";
+import { generateReply } from "../src/lib/chat/engine";
+import { firstStudents } from "../src/lib/fixtures/first-students";
 import assert from "node:assert/strict";
 import { db } from "../src/lib/db";
 import { storage } from "../src/lib/storage";
@@ -7,7 +10,62 @@ import { reuploadDiaryPage } from "../src/lib/services/diary";
 import { transferToAdvisors } from "../src/lib/services/advisor";
 async function main() {
   assert(process.env.DATABASE_URL?.includes("staj-flow-") && !process.env.SMTP_HOST);
+  const where = { id: { startsWith: "civa-sss-" } };
+  const drafts = await db.knowledgeDocument.findMany({ where });
+  assert.equal(drafts.length, 8);
+  for (const doc of drafts) {
+    assert.equal(doc.isActive, false);
+    assert.equal((await generateReply(doc.title)).outcome, "NO_ANSWER");
+  }
+  const variants = [
+    ["muhur", "Zarfa kaşeyi kim basacak?"],
+    ["muhur", "Sicil fişini öğrenci işleri mi mühürlüyor?"],
+    ["fotograf", "telefonla çeksem tarayıcı şart mı"],
+    ["fotograf", "evraklarin fotosunu yuklesem olur mu"],
+    ["logo", "CamScanner filigranı sorun olur mu?"],
+    ["logo", "Taranmış PDF’de uygulama logosu gözüküyor kabul edilir mi?"],
+    ["zarf", "Zarfta sadece imza yeter mi?"],
+    ["hafta", "Donem icinde haftada 2 gun staj yeter mi?"],
+  ];
+  for (const [, question] of variants) assert.equal((await generateReply(question)).outcome, "NO_ANSWER");
+  await db.knowledgeDocument.updateMany({ where, data: { isActive: true } });
+  for (const [slug, question] of variants) {
+    const reply = await generateReply(question);
+    const doc = drafts.find(d => d.id === "civa-sss-" + slug)!;
+    assert.equal(reply.content, doc.content);
+    assert.equal(reply.sources[0].title, doc.title);
+    assert.equal(reply.sources[0].url, doc.sourceUrl);
+  }
+  assert.equal(await importCivaFaq(), 0);
+  for (const doc of drafts) {
+    const reply = await generateReply(doc.title.toLocaleUpperCase("tr-TR"));
+    assert.equal(reply.content, doc.content);
+    assert.equal(reply.sources[0].url, "https://staj.civa.gen.tr/bilgi");
+  }
+  await db.knowledgeDocument.updateMany({ where, data: { isActive: false } });
+  for (const account of firstStudents) {
+    const profile = await db.studentProfile.findUniqueOrThrow({
+      where:{studentNo:account.no}, include:{user:true, _count:{select:{applications:true}}}
+    });
+    assert.equal(profile.user.email,account.email);
+    assert.equal(profile.user.role,"STUDENT");
+    assert.equal(profile._count.applications,0);
+  }
   const chair = await db.user.findFirstOrThrow({where:{isCommissionChair:true}});
+  const erasmus = drafts.find(d => d.id === "civa-sss-erasmus")!;
+  const sample = "Komisyonun deneme yanıtı";
+  const approved = await db.approvedAnswer.create({data:{
+    question: erasmus.title, answer: sample, terms: "erasm eras staj zorun zoru", approvedById: chair.id,
+  }});
+  const alternate = "erasmus staji mecburi stajdan sayilir mi";
+  for (const question of [alternate, "Erasmus stajımı saydırabilir miyim?", "Erasmus stajı ile zorunlu stajdan muaf olur muyum?"]) {
+    const reply = await generateReply(question);
+    assert.equal(reply.content, sample);
+    assert.equal(reply.sources[0].kind, "APPROVED_ANSWER");
+  }
+  assert.notEqual((await generateReply("Zorunlu Erasmus stajı hibesi ne kadar?")).content, sample);
+  await db.approvedAnswer.update({where:{id:approved.id},data:{isActive:false}});
+  assert.equal((await generateReply(alternate)).outcome, "NO_ANSWER");
   const find = (status:string) => db.internshipApplication.findFirstOrThrow({where:{status},include:{student:true}});
   assert.equal((await requiredDocTypes(false)).length,2);
   assert.equal((await requiredDocTypes(true)).length,3);

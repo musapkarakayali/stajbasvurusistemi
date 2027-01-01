@@ -1,3 +1,5 @@
+import { PdfPreview } from "./pdf-preview";
+import { SheetPreview } from "./sheet-preview";
 import { CheckCircle2, XCircle, AlertTriangle, EyeOff, HelpCircle, MinusCircle, Circle, FileText, Download, ExternalLink } from "lucide-react";
 import { APP_STATUS_META, CHECK_RESULT_META, STUDENT_TIMELINE, type AppStatus, type CheckResult } from "@/lib/constants";
 import { Badge, cx } from "./ui";
@@ -62,12 +64,13 @@ export function FileLine({ kind, id, name, size, date, extra }: { kind: string; 
 }
 
 export function PreviewFrame({ kind, id, mime, page, height = 720 }: { kind: string; id: string; mime: string; page?: number; height?: number }) {
+  if (kind === "version" && mime.endsWith("spreadsheetml.sheet")) return <SheetPreview key={id} url={fileUrl(kind,id)} />;
   if (mime.startsWith("image/")) {
     // eslint-disable-next-line @next/next/no-img-element
     return <img src={fileUrl(kind, id)} alt="Belge önizleme" className="w-full rounded-lg border border-slate-200 bg-slate-50 object-contain" style={{ maxHeight: height }} />;
   }
   if (mime === "application/pdf") {
-    return <iframe key={`${id}-${page}`} src={fileUrl(kind, id, { page })} className="w-full rounded-lg border border-slate-200 bg-slate-50" style={{ height }} title="Belge önizleme" />;
+    return <PdfPreview key={`${id}-${page}`} url={fileUrl(kind,id)} page={page} height={height} />;
   }
   return (
     <div className="flex h-40 items-center justify-center rounded-lg border border-dashed border-slate-300 text-sm text-slate-500">

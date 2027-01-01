@@ -2,15 +2,23 @@ import { redirect } from "next/navigation";
 import { GraduationCap, ShieldCheck, FileCheck2, Bot } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import { homePathFor } from "@/lib/rbac";
-import { ActionForm, SubmitButton } from "@/components/forms";
-import { DemoAccounts } from "./demo-accounts";
-import { loginAction } from "./actions";
+import { db } from "@/lib/db";
+import { firstStudents } from "@/lib/fixtures/first-students";
+import { LoginForm } from "./login-form";
 
 export const metadata = { title: "Giriş" };
 
 export default async function LoginPage() {
   const user = await getCurrentUser();
   if (user) redirect(homePathFor(user.role));
+  const profiles = await db.studentProfile.findMany({
+    where: { user: { isActive: true, role: "STUDENT", email: { in: firstStudents.map(s => s.email) } } },
+    select: { user: { select: { email:true } }, _count: { select: { applications:true } } }
+  });
+  const starters = firstStudents.flatMap(s => {
+    const p = profiles.find(p => p.user.email === s.email);
+    return p ? [{ email:s.email, count:p._count.applications }] : [];
+  }).sort((a,b) => a.count-b.count);
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
       <div className="relative hidden overflow-hidden bg-gradient-to-br from-brand-800 via-brand-700 to-indigo-800 p-12 text-white lg:flex lg:flex-col lg:justify-between">
@@ -52,18 +60,7 @@ export default async function LoginPage() {
           </div>
           <h2 className="text-2xl font-semibold text-slate-900">Giriş yapın</h2>
           <p className="mt-1 text-sm text-slate-500">Kurumsal e-posta adresiniz ve parolanızla devam edin.</p>
-          <ActionForm action={loginAction} className="mt-6 space-y-4">
-            <label className="block">
-              <span className="label">E-posta</span>
-              <input name="email" type="email" required autoComplete="username" className="input" placeholder="ad.soyad@ogr.demo.edu.tr" id="login-email" />
-            </label>
-            <label className="block">
-              <span className="label">Parola</span>
-              <input name="password" type="password" required autoComplete="current-password" className="input" id="login-password" />
-            </label>
-            <SubmitButton className="w-full">Giriş yap</SubmitButton>
-          </ActionForm>
-          <DemoAccounts />
+          <LoginForm starters={starters} />
         </div>
       </div>
     </div>

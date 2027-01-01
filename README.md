@@ -23,11 +23,18 @@ Ortak parola `Demo123!`. Bu hesapları ve örnek verileri canlı ortamda kullanm
 
 | Rol | E-posta | Deneme |
 |---|---|---|
+| İlk başvuru | ilk@ogr.demo.edu.tr | Sıfır başvuruyla başla |
+| İlk başvuru | yeni@ogr.demo.edu.tr | Ücretsiz stajı dene |
+| İlk başvuru | deneme@ogr.demo.edu.tr | Ücretli stajı dene |
 | Öğrenci | hakan.demir@ogr.demo.edu.tr | Taslağı tamamlayın |
 | Öğrenci | tolga.ay@ogr.demo.edu.tr | 3 ve 7. sayfaları ayrı PDF olarak düzeltin |
 | Komisyon | komisyon@demo.edu.tr | Belgeleri karşılaştırın ve düzeltme isteyin |
 | Danışman | danisman@demo.edu.tr | Atanmış öğrencilerin aktarımlarını inceleyin |
 | Yönetici | admin@demo.edu.tr | Takvim, kullanıcı, ayarlar ve kayıtları inceleyin |
+
+İlk kurulumda üç deneme hesabı başvurusuz gelir. Mevcut demo veritabanına bu hesapları eklemek için `npm run demo:students` kullanın. Bu komut eski kayıtları silmez. Giriş ekranındaki etiketler gerçek başvuru sayısına göre değişir.
+
+Geliştirme modunda harici mesaj kanalları kapalıyken bu üç hesapta **Örnek firma ve tarihlerle başla** seçilebilir. Taslakta **Örnek belgeleri ekle** yalnızca eksik dosyaları üretir. Kayıtlı bilgileri sonradan değiştirirseniz ilgili dosyaları kendiniz güncelleyin. **Başvuruyu gönder** ile komisyona iletilir.
 
 Ücretsiz başvuruda form ve Excel, ücretli başvuruda ayrıca Ek-2 gerekir. Öğrenci başvuruyu gönderdiğinde komisyon incelemesi başlar. Komisyon onayından sonra sigorta Excel dosyasını oluşturur, önizler ve gönderir. SMTP tanımlı değilken ileti yalnızca storage/outbox dizinine yazılır. İmzalı belge eklenince öğrenci defter yükleyebilir. Sicil fişi mühürlü zarfla teslim edilir ve komisyon arşivler. Defter ve sicil fişi tamamlanınca komisyon stajı onaylar. Danışman aktarımı ayrı dosya ve panel kaydı üretir. OBS notunu danışman girer.
 

@@ -720,3 +720,10 @@ model Job {
 
   @@index([status, runAt])
 }
+
+// Küçük, sentetik demo dosyaları. Yalnızca PostgreSQL adaptörü kullanır.
+model DemoFile {
+  key String @id
+  data Bytes
+  createdAt DateTime @default(now())
+}

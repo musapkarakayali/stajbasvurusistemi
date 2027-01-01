@@ -1,5 +1,9 @@
 "use server";
 
+import { redirect } from "next/navigation";
+import { allowExamples } from "@/lib/fixtures/first-students";
+import { addWorkDays, toKey } from "@/lib/calendar/engine";
+import { completionOf, loadApplicationFull } from "@/lib/services/applications";
 import { db } from "@/lib/db";
 import { requireStudent } from "@/lib/auth";
 import { AppError, runAction, type ActionResult } from "@/lib/errors";
@@ -49,14 +53,24 @@ export async function createApplicationAction(_: unknown, f: FormData): R {
     const isPaid = str(f, "isPaid") === "1";
     const type = await db.internshipType.findFirst({ where: { id: typeId, isActive: true } });
     if (!type) throw new AppError("Lütfen staj türünü seçiniz.");
-    const open = await db.internshipApplication.findFirst({
-      where: { studentId: user.studentProfileId, typeId, status: { notIn: ["REJECTED", "TRANSFERRED_TO_ADVISOR"] } },
+    const period = periodId ? await db.internshipPeriod.findFirst({where:{id:periodId,isActive:true}}) : null;
+    if (periodId && !period) throw new AppError("Aktif bir dönem seçin.");
+    const example = str(f, "example") === "1";
+    if (example && !allowExamples(user.email,user.studentNo)) throw new AppError("Bu seçenek demo hesaplarıyla sınırlı.",403);
+    const sample = example ? await exampleData(period, type.requiredWorkDays, isPaid) : {};
+    const app = await db.$transaction(async tx => {
+      const open = await tx.internshipApplication.findFirst({
+        where: { studentId: user.studentProfileId, typeId, status: { notIn: ["REJECTED", "TRANSFERRED_TO_ADVISOR"] } },
+      });
+      if (open) throw new AppError(`${type.name} için devam eden bir başvurunuz var. Başvurularım ekranından devam edin.`);
+      return tx.internshipApplication.create({data:{
+        student: {connect:{id:user.studentProfileId}}, type:{connect:{id:typeId}},
+        ...(period ? {period:{connect:{id:period.id}}} : {}), isPaid, ...sample,
+        statusHistory:{create:{toStatus:"DRAFT",actorId:user.id,note:"Başvuru oluşturuldu"}},
+      }});
     });
-    if (open) throw new AppError(`${type.name} için devam eden bir başvurunuz zaten var. Mevcut başvurunuzdan devam ediniz.`);
-    const app = await db.internshipApplication.create({ data: { studentId: user.studentProfileId, typeId, periodId, isPaid } });
-    await db.applicationStatusHistory.create({ data: { applicationId: app.id, toStatus: "DRAFT", actorId: user.id, note: "Başvuru oluşturuldu" } });
     await audit(user.id, "application.create", "InternshipApplication", app.id);
-    return { redirect: `/ogrenci/basvuru/${app.id}` };
+    redirect(`/ogrenci/basvuru/${app.id}`);
   }, "Başvuru taslağı oluşturuldu.");
 }
 
@@ -175,4 +189,57 @@ export async function reuploadDiaryPageAction(_: unknown, f: FormData): R {
     const r = await reuploadDiaryPage(str(f, "pageId"), user.id, user.studentProfileId, file.name, file.data);
     if (r.remaining === 0) return { ok: true as const, message: "Tüm düzeltmeler yüklendi; defteriniz yeniden komisyon incelemesine gönderildi." };
   }, "Sayfa yeniden yüklendi.");
+}
+
+async function exampleData(period: {startDate:Date;endDate:Date} | null, days:number|null, paid:boolean) {
+  if (!period || !days) throw new AppError("Örnek için süresi tanımlı bir staj türü ve aktif dönem seçin.");
+  const ctx = await loadCalendarContext();
+  const start = addWorkDays(toKey(period.startDate),1,ctx);
+  const end = start && addWorkDays(start,days,ctx);
+  if (!start || !end || end > toKey(period.endDate)) throw new AppError("Bu dönem için örnek tarih oluşturulamadı.");
+  const {fakeIban} = await import("@/lib/fixtures/scenario");
+  return {
+    startDate:new Date(start), endDate:new Date(end), workDays:days,
+    bankName:paid ? "Demo Bankası" : null, iban:paid ? fakeIban(9901) : null,
+    company:{create:{
+      name:"Örnek Kıyı Su Ürünleri", city:"İzmir", address:"Demo Mahallesi, Örnek Sokak No 1, İzmir",
+      phone:"02320000000", email:"firma@example.invalid", contactPerson:"Demo Yetkilisi",
+      contactPhone:"02320000000", employeeCount:25, taxNumber:paid ? "1234567890" : null,
+      taxOffice:paid ? "Örnek Vergi Dairesi" : null,
+    }}
+  };
+}
+
+export async function exampleFilesAction(_:unknown, f:FormData): R {
+  return runAction(async () => {
+    const {user, app} = await ownApplication(str(f,"appId"));
+    if (!allowExamples(user.email,user.studentNo) || app.status !== "DRAFT") throw new AppError("Yalnızca demo taslağında kullanılabilir.",403);
+    const data = await loadApplicationFull(app.id);
+    if (!data || !data.company || !data.startDate || !data.endDate || !data.type || !data.student.birthDate ||
+        (await completionOf(data)).missingInfo.length) throw new AppError("Önce profil, firma ve tarih bilgilerini kaydet.");
+    const {buildApplicationForm,buildFeeForm} = await import("@/lib/fixtures/pdf");
+    const {buildStudentExcel,keyToTr} = await import("@/lib/fixtures/scenario");
+    const c = data.company;
+    const s = data.student;
+    const person = {
+      fullName: user.firstName+" "+user.lastName, studentNo:s.studentNo, tcKimlikNo:s.tcKimlikNo ?? "",
+      phone:s.user.phone ?? "", email:user.email, department:"Su Ürünleri Mühendisliği / "+s.classYear,
+      companyName:c.name, companyAddress:c.address ?? "", companyPhone:c.phone ?? "",
+      startDate:keyToTr(toKey(data.startDate)), endDate:keyToTr(toKey(data.endDate)),
+      workDays:String(data.workDays ?? ""), saturday:data.includeSaturday ? "Dahil" : "Değil",
+      supervisor:c.contactPerson ?? "Demo Yetkilisi", supervisorTitle:"Su Ürünleri Mühendisi"
+    } as const;
+    const fee = {taxNumber:c.taxNumber ?? "", taxOffice:c.taxOffice ?? "", employeeCount:String(c.employeeCount ?? 25),
+      bankName:data.bankName ?? "", iban:data.iban ?? ""};
+    const files = [
+      {typeCode:"APPLICATION_FORM",fileName:"demo-basvuru.pdf",build:()=>buildApplicationForm({person})},
+      {typeCode:"INSURANCE_EXCEL",fileName:"demo-sigorta.xlsx",build:()=>buildStudentExcel({...person,...fee,
+        birthDate:keyToTr(toKey(data.student.birthDate!)),internshipName:data.type!.name,isPaid:data.isPaid})},
+    ];
+    if (data.isPaid) files.push({typeCode:"FEE_FORM",fileName:"demo-ek2.pdf",build:()=>buildFeeForm({person,...fee,wage:"ÖRNEK"})});
+    for (const file of files) {
+      if (data.documents.some(d=>d.type.code===file.typeCode && d.currentVersionNo>0)) continue;
+      await uploadDocument({appId:data.id,userId:user.id,typeCode:file.typeCode,fileName:file.fileName,data:await file.build()});
+    }
+  }, "Örnek belgeler eklendi. Dosyaları inceleyip başvurunu gönderebilirsin.");
 }

@@ -2,7 +2,7 @@ import { Plus, Pencil, Download } from "lucide-react";
 import { requirePageUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { KNOWLEDGE_KINDS, PORTAL_CATEGORIES } from "@/lib/constants";
-import { Badge, Card, Field, PageHeader, Tabs, btnClass } from "@/components/ui";
+import { Alert, Badge, Card, Field, PageHeader, Tabs, btnClass } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, SubmitButton } from "@/components/forms";
 import { FileDrop } from "@/components/file-drop";
 import { fileUrl } from "@/components/app-parts";
@@ -252,9 +252,11 @@ async function GuideSteps() {
 }
 
 function KnowledgeForm({ d }: { d?: { id: string; title: string; kind: string; content: string; sourceUrl: string | null; version: string | null; effectiveDate: Date | null; isActive: boolean } }) {
+  const imported = d?.id.startsWith("civa-sss-");
   return (
     <ActionForm action={saveKnowledgeAction} className="space-y-3">
       {d && <input type="hidden" name="id" value={d.id} />}
+      {imported && <Alert tone="amber">Bu yanıt Bilgisayar Mühendisliği SSS sayfasından özetlendi. Su Ürünleri için süreleri ve teslim koşullarını doğrulayın. Onay kutusu işaretlenmeden öğrencilere gösterilmez.</Alert>}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Başlık" required className="sm:col-span-2">
           <input name="title" defaultValue={d?.title} required className="input" />
@@ -283,7 +285,7 @@ function KnowledgeForm({ d }: { d?: { id: string; title: string; kind: string; c
       </Field>
       {d && (
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" name="isActive" value="1" defaultChecked={d.isActive} /> Chatbot bu kaynağı kullansın
+          <input type="checkbox" name="isActive" value="1" defaultChecked={d.isActive} /> {imported ? "Su Ürünleri için doğruladım. Yanıtı chatbot ve SSS sayfasında yayımla." : "Chatbot bu kaynağı kullansın"}
         </label>
       )}
       <div className="flex justify-end">
@@ -297,6 +299,22 @@ async function Knowledge() {
   const [docs, answers] = await Promise.all([db.knowledgeDocument.findMany({ include: { _count: { select: { chunks: true } } }, orderBy: { updatedAt: "desc" } }), db.approvedAnswer.findMany({ orderBy: { updatedAt: "desc" } })]);
   return (
     <div className="space-y-6">
+      {docs.some(d=>d.id.startsWith("civa-sss-") && !d.isActive) && (
+        <Card title={`İnceleme bekleyen soru-cevaplar · ${docs.filter(d=>d.id.startsWith("civa-sss-") && !d.isActive).length}`}
+          description="Balıkesir Üniversitesi Bilgisayar Mühendisliği · Öğrenciler bu taslakları göremez.">
+          <a href="https://staj.civa.gen.tr/bilgi" target="_blank" rel="noreferrer" className="text-sm text-brand-700 underline">Kaynak sayfayı aç ↗</a>
+          <div className="mt-3 divide-y divide-slate-100">
+            {docs.filter(d=>d.id.startsWith("civa-sss-") && !d.isActive).map(d=>
+              <div key={d.id} className="flex flex-wrap items-start gap-3 py-4">
+                <div className="min-w-56 flex-1"><h3 className="text-sm font-semibold">{d.title}</h3>
+                  <p className="mt-1 text-sm text-slate-600">{d.content}</p></div>
+                <Modal title="Yanıtı incele" wide trigger={<button className={btnClass("secondary","sm")}>İncele ve düzenle</button>}>
+                  <KnowledgeForm d={d} />
+                </Modal>
+              </div>)}
+          </div>
+        </Card>
+      )}
       <Card
         title="Kaynak belgeler"
         description="Chatbot yalnızca bu kaynaklardaki ve onaylı yanıtlardaki bilgiye dayanarak cevap verir."
@@ -318,7 +336,7 @@ async function Knowledge() {
             </tr>
           </thead>
           <tbody>
-            {docs.map((d) => (
+            {docs.filter(d=>!d.id.startsWith("civa-sss-") || d.isActive).map((d) => (
               <tr key={d.id}>
                 <td className="font-medium">
                   {d.title}

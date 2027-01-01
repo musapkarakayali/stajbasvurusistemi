@@ -1,3 +1,5 @@
+import { faqIntent } from "./faq-intent";
+import { normalizeTr } from "../validators";
 import { db } from "../db";
 import { getSetting } from "../settings";
 import { loadCalendarContext } from "../calendar/service";
@@ -25,6 +27,37 @@ export async function generateReply(question: string): Promise<ChatReply> {
   const qTerms = terms(q);
   const minCoverage = Number(await getSetting("ai.chatMinScore")) || 0.5;
 
+  // A weekly eligibility question can look like a calendar query.
+  // Match the full question without removing numbers or negations.
+  const normalize = (value: string) => normalizeTr(value).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const key = normalize(q);
+  const titles = await db.knowledgeDocument.findMany({
+    where: { kind: "FAQ", isPlaceholder: false },
+    select: { id: true, title: true, isActive: true },
+    orderBy: { isActive: "desc" },
+  });
+  const intent = faqIntent(q);
+  const faq = titles.find(item => key && normalize(item.title) === key)
+    ?? (intent && titles.find(item => item.id === "civa-sss-" + intent));
+  if (faq || intent) {
+    const answers = await db.approvedAnswer.findMany({ where: { isActive: true }, orderBy: { updatedAt: "desc" } });
+    const exact = answers.find(item => normalize(item.question) === key)
+      ?? (intent && answers.find(item => faqIntent(item.question) === intent));
+    if (exact) return {
+      content: exact.answer, outcome: "ANSWERED", confidence: 1,
+      sources: [{ title: "Staj komisyonu onaylı yanıt", ref: exact.question, date: formatTr(exact.updatedAt), kind: "APPROVED_ANSWER" }],
+    };
+    if (!faq) return { content: NO_ANSWER_MSG, outcome: "NO_ANSWER", sources: [], confidence: 0 };
+    const doc = await db.knowledgeDocument.findFirst({
+      where: { id: faq.id, isActive: true, isPlaceholder: false, kind: "FAQ" },
+    });
+    if (!doc) return { content: NO_ANSWER_MSG, outcome: "NO_ANSWER", sources: [], confidence: 0 };
+    return {
+      content: doc.content, outcome: "ANSWERED", confidence: 1,
+      sources: [{ title: doc.title, url: doc.sourceUrl, date: formatTr(doc.effectiveDate ?? doc.updatedAt), kind: doc.kind }],
+    };
+  }
+
   const ctx = await loadCalendarContext();
   const events = await db.calendarEvent.findMany();
   const cal = answerCalendarQuestion(q, ctx, events);
@@ -36,7 +69,7 @@ export async function generateReply(question: string): Promise<ChatReply> {
   ]);
   const domain = isDomainQuestion(q);
 
-  const aRank = bm25(qTerms, approved.map((a) => ({ id: a.id, terms: a.terms.split(" ") })));
+  const aRank = bm25(qTerms, approved.filter(a => !faqIntent(a.question)).map((a) => ({ id: a.id, terms: a.terms.split(" ") })));
   const topA = aRank[0];
   if (topA && topA.coverage >= Math.max(minCoverage, 0.6)) {
     const a = approved.find((x) => x.id === topA.id)!;
