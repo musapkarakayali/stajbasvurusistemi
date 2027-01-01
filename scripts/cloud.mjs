@@ -10,6 +10,10 @@ if (process.env.DEMO_MODE !== "1" || !/^[!-~]{16,100}$/.test(process.env.DEMO_AC
   throw Error("DEMO_MODE=1 ve en az 16 karakterlik ASCII demo parolası gerekli.");
 if (process.env.SMTP_HOST || process.env.WHATSAPP_CLOUD_TOKEN || process.env.TELEGRAM_BOT_TOKEN)
   throw Error("Dış gönderimleri kapatın.");
+if (process.env.STAJ_DEMO_SCHEMA === "staj_demo_v2") {
+  url.searchParams.set("schema", "staj_demo_v2");
+  process.env.DATABASE_URL = url.href;
+}
 const schema = "prisma/cloud.prisma";
 writeFileSync(schema,readFileSync("prisma/schema.prisma","utf8").replace('provider = "sqlite"', 'provider = "postgresql"').replace('provider = "prisma-client-js"', 'provider = "prisma-client-js"\n  binaryTargets = ["native", "rhel-openssl-3.0.x"]'));
 const run = (bin,...args) => execFileSync(bin,args,{stdio:"inherit"});
