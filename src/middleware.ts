@@ -1,3 +1,4 @@
+import { publicDemo } from "./lib/demo-roles";
 import { NextResponse, type NextRequest } from "next/server";
 
 /**
@@ -7,7 +8,7 @@ import { NextResponse, type NextRequest } from "next/server";
 const PUBLIC = ["/giris", "/api/health", "/manifest.webmanifest", "/sw.js", "/icon.svg"];
 
 export function middleware(req: NextRequest) {
-  if (process.env.VERCEL || process.env.DEMO_MODE === "1") {
+  if ((process.env.VERCEL || process.env.DEMO_MODE === "1") && !publicDemo) {
     const password = process.env.DEMO_ACCESS_PASSWORD;
     if (!password || password.length < 16) return new NextResponse("Demo kapalı", { status: 503 });
     if (req.headers.get("authorization") !== "Basic " + btoa("demo:" + password)) {

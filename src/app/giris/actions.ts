@@ -30,3 +30,17 @@ export async function logoutAction() {
   await destroySession();
   redirect("/giris", RedirectType.replace);
 }
+
+export async function enterDemo(form: FormData) {
+  const { demoRoles, publicDemo } = await import("@/lib/demo-roles");
+  const entry = demoRoles.find(([, , email]) => email === form.get("account"));
+  if (!publicDemo || !entry) redirect("/giris");
+  const ip = (await headers()).get("x-forwarded-for") ?? "local";
+  if (!rateLimit("demo:" + ip, 60, 60000)) redirect("/giris?rol=bekle");
+  const user = await db.user.findUnique({where:{email:entry[2]}});
+  if (!user?.isActive || user.role !== entry[0]) redirect("/giris?rol=kapali");
+  await destroySession();
+  await createSession(user.id);
+  await audit(user.id, "auth.demo", "User", user.id);
+  redirect(homePathFor(user.role), RedirectType.replace);
+}

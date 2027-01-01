@@ -83,7 +83,7 @@ export default async function AdminHome() {
           items={[
             ["Veritabanı", process.env.DATABASE_URL?.startsWith("file:") ? "SQLite (geliştirme)" : "PostgreSQL"],
             ["Arka plan işleyici", process.env.INLINE_WORKER === "false" ? "Ayrı süreç (npm run worker)" : "Uygulama içi"],
-            ["Uygulama adresi", process.env.APP_URL ?? "http://localhost:3000"],
+            ["Uygulama adresi", process.env.APP_URL ?? (process.env.VERCEL_PROJECT_PRODUCTION_URL ? "https://" + process.env.VERCEL_PROJECT_PRODUCTION_URL : "http://localhost:3000")],
           ]}
         />
       </Card>

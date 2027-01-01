@@ -1,5 +1,6 @@
 "use server";
 
+import { demoRoles, publicDemo } from "@/lib/demo-roles";
 import crypto from "node:crypto";
 import { db } from "@/lib/db";
 import { hashPassword, requirePermission } from "@/lib/auth";
@@ -58,6 +59,11 @@ export async function updateUserAction(_: unknown, f: FormData): R {
     if (id === admin.id && role !== "ADMIN") throw new AppError("Kendi yönetici rolünüzü kaldıramazsınız.");
     const isActive = str(f, "isActive") === "1";
     if (id === admin.id && !isActive) throw new AppError("Kendi hesabınızı pasifleştiremezsiniz.");
+    if (publicDemo) {
+      const old = await db.user.findUniqueOrThrow({where:{id}});
+      if (demoRoles.some(r=>r[2]===old.email) && (!isActive || old.role!==role || (old.isCommissionChair && str(f,"isChair")!=="1")))
+        throw new AppError("Rol seçiminde kullanılan örnek hesaplar kapatılamaz veya başka role taşınamaz.");
+    }
     const u = await db.user.update({ where: { id }, data: { role, isActive, isCommissionChair: role === "COMMISSION" && str(f, "isChair") === "1", title: str(f, "title") || null } });
     if (!isActive) await db.session.deleteMany({ where: { userId: id } });
     const advisorId = str(f, "advisorId");

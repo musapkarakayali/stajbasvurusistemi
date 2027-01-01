@@ -6,7 +6,7 @@ if (!["init","build","generate"].includes(mode)) throw Error("init | build | gen
 const url = new URL(process.env.DATABASE_URL);
 if (!["postgres:", "postgresql:"].includes(url.protocol) || url.searchParams.get("schema") !== "staj_demo")
   throw Error("Ayrı staj_demo şeması olan PostgreSQL gerekli.");
-if (process.env.DEMO_MODE !== "1" || !/^[!-~]{16,100}$/.test(process.env.DEMO_ACCESS_PASSWORD || ""))
+if (process.env.DEMO_MODE !== "1" || (process.env.STAJ_DEMO_SCHEMA !== "staj_demo_v2" && !/^[!-~]{16,100}$/.test(process.env.DEMO_ACCESS_PASSWORD || "")))
   throw Error("DEMO_MODE=1 ve en az 16 karakterlik ASCII demo parolası gerekli.");
 if (process.env.SMTP_HOST || process.env.WHATSAPP_CLOUD_TOKEN || process.env.TELEGRAM_BOT_TOKEN)
   throw Error("Dış gönderimleri kapatın.");

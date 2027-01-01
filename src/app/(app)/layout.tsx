@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { publicDemo } from "@/lib/demo-roles";
 import { Suspense } from "react";
 import { LogOut } from "lucide-react";
 import { requirePageUser } from "@/lib/auth";
@@ -35,6 +37,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium">Prototip</span>
             <span className="text-slate-500">Yalnızca sentetik veri kullanınız.</span>
           </div>
+          {publicDemo && <Link prefetch={false} href="/giris?rol=sec" className="rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-xs font-semibold text-brand-700 hover:bg-brand-100">Rol değiştir</Link>}
           <NotificationBell initialUnread={unread} />
           <div className="mx-1 h-6 w-px bg-slate-200" />
           <div className="hidden text-right leading-tight sm:block">
