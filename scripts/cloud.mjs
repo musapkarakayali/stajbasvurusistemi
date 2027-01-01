@@ -14,6 +14,14 @@ const schema = "prisma/cloud.prisma";
 writeFileSync(schema,readFileSync("prisma/schema.prisma","utf8").replace('provider = "sqlite"', 'provider = "postgresql"').replace('provider = "prisma-client-js"', 'provider = "prisma-client-js"\n  binaryTargets = ["native", "rhel-openssl-3.0.x"]'));
 const run = (bin,...args) => execFileSync(bin,args,{stdio:"inherit"});
 run("prisma","generate","--schema",schema);
+// Explicit one-time provisioning. Keep the DB password inside Vercel Secrets.
+if (mode === "build" && process.env.STAJ_INITIALIZE === "empty-demo") {
+  if (process.env.VERCEL_ENV !== "production" || url.port !== "5432" ||
+      !url.hostname.endsWith(".pooler.supabase.com") || url.searchParams.get("sslmode") !== "require")
+    throw Error("İlk kurulum için üretim ortamında Supabase Session Pooler gerekli.");
+  run("prisma","db","push","--skip-generate","--schema",schema);
+  run("tsx","prisma/seed.ts");
+}
 if(mode === "build") run("next","build");
 if(mode === "init"){
   if(process.env.VERCEL || url.port === "6543") throw Error("Kurulumu yerelde doğrudan bağlantı veya session pooler ile çalıştırın.");

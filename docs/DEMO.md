@@ -20,3 +20,5 @@ Büyük dosyalar yerine hazır örnekleri kullanın. Vercel varsayılan istek s�
 - Boş veritabanında bir kez `npm run cloud:init` çalıştırın. Bu işlem tablo ve sentetik örnekleri oluşturur. Özel PDF, Excel ve e-posta örnekleri DemoFile tablosunda tutulur. Büyük ölçek için nesne depolamaya geçilmelidir.
 - Vercel'de aynı değişkenleri yalnızca güvenilen dağıtıma ekleyin. Transaction pooler (6543) kullanılırsa URL'ye &pgbouncer=true ekleyin. vercel.json derlemede Prisma istemcisini üretir. Yeniden yayınlama veri kurulumunu tetiklemez.
 - Erişim parolası olmadan /giris için 401 beklenir. Paylaşmadan önce ayrı tarayıcıda dört rolü ve belge indirmeyi deneyin. İnceleme bitince erişim parolasını değiştirip yeniden yayınlayın veya demoyu kapatın.
+
+Yerel kurulum yerine bağlantı Vercel'de Secret olarak saklanıyorsa ilk boş Supabase şeması için yalnızca bir kez `vercel deploy --prod --build-env STAJ_INITIALIZE=empty-demo` kullanılabilir. Sonraki dağıtımlarda bu bayrağı kullanmayın. Başka bir ortamda kurulum yapmayın.
