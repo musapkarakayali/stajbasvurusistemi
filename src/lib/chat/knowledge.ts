@@ -54,9 +54,9 @@ export async function reviewChatMessage(opts: { messageId: string; reviewerId: s
   }
 
   if (opts.action === "answer" || opts.action === "correct") {
-    await notify(studentId, "CHAT_ANSWERED", "Sorunuz cevaplanmıştır.", `"${msg.question?.slice(0, 120)}" sorunuza staj komisyonu yanıt verdi.`, "/ogrenci?chat=1");
+    await notify(studentId, "CHAT_ANSWERED", "Sorunuz cevaplanmıştır.", `"${msg.question?.slice(0, 120)}" sorunuza staj komisyonu yanıt verdi.`, `/ogrenci?chat=1&conversation=${msg.conversationId}`);
   } else if (opts.action === "approve") {
-    await notify(studentId, "CHAT_VERIFIED", "Size verilen yanıt doğrudur.", `"${msg.question?.slice(0, 120)}" sorunuza verilen yanıt staj komisyonu tarafından doğrulandı.`, "/ogrenci?chat=1");
+    await notify(studentId, "CHAT_VERIFIED", "Size verilen yanıt doğrudur.", `"${msg.question?.slice(0, 120)}" sorunuza verilen yanıt staj komisyonu tarafından doğrulandı.`, `/ogrenci?chat=1&conversation=${msg.conversationId}`);
   }
   await audit(opts.reviewerId, `chat.${opts.action}`, "ChatMessage", msg.id, { addToPool: !!opts.addToPool });
 }
